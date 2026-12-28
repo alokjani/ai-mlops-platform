@@ -1,0 +1,13 @@
+# Choose a Kubernetes version currently supported by EKS in your region.
+kubernetes_version = "1.31"
+
+aws_region         = "ap-south-1"
+name               = "ai-mlops-vllm"
+gpu_instance_type  = "g5.xlarge"
+gpu_min_size       = 0
+gpu_desired_size   = 1
+gpu_max_size       = 2
+
+tags = {
+  Owner = "platform-engineering"
+}

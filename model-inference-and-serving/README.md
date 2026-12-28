@@ -38,12 +38,6 @@ Initial reference:
 
 Explore [Managed API-based inference](managed-api-based/README.md) and the [Amazon Bedrock reference](managed-api-based/amazon-bedrock/README.md).
 
-## Shared capabilities
-
-Both architecture families need identity, security and governance, traffic management, observability, evaluation, reliability and FinOps. Their implementation differs by operating model.
-
-See [Shared capabilities](shared-capabilities/README.md).
-
 ## Architecture selection
 
 Choose self-hosted inference when control over model weights, runtime configuration, GPU scheduling, data locality or sustained workload economics justifies operating the serving stack.

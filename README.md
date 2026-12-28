@@ -29,7 +29,7 @@ The platform supports two distinct inference models:
 1. **Self-hosted inference:** We operate model infrastructure and serving runtimes, initially using NVIDIA GPU infrastructure with Kubernetes and vLLM.
 2. **Managed API-based inference:** We consume provider-managed model APIs, initially using Amazon Bedrock as the reference provider.
 
-Shared platform capabilities such as identity, policy, observability, reliability, evaluation and FinOps should be reused where appropriate without hiding the operational differences between the two models.
+Each model has its own architecture, capabilities and operational responsibilities. Their implementations remain separate.
 
 ## Architecture relationship
 

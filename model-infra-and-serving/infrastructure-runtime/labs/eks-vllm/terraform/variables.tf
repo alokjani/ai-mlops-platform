@@ -50,3 +50,13 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "cluster_endpoint_public_access_cidrs" {
+  description = "Trusted public CIDR ranges allowed to reach the EKS Kubernetes API endpoint."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.cluster_endpoint_public_access_cidrs) > 0 && alltrue([for cidr in var.cluster_endpoint_public_access_cidrs : can(cidrhost(cidr, 0))])
+    error_message = "Provide at least one valid trusted CIDR range. Avoid 0.0.0.0/0."
+  }
+}

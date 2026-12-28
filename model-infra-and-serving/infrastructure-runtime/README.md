@@ -1,47 +1,67 @@
 # Infrastructure Runtime
 
 ## Purpose
-A single engineering area for the infrastructure and runtime capabilities used to deploy and operate machine-learning inference workloads.
 
-GPU infrastructure, Kubernetes runtime, model serving and operations stay together. Individual capabilities remain separated below this level.
+A single engineering area for the infrastructure and runtime capabilities used to deliver model inference.
 
-## Capability areas
+It contains two separate reference architecture tracks:
+- Self-hosted LLM/SLM, starting with NVIDIA GPU infrastructure and vLLM on EKS.
+- API-based LLM/SLM, starting with Amazon Bedrock.
 
-| Area | Responsibility |
-|---|---|
-| GPU and compute | GPU node groups, drivers, device plugins, capacity and scheduling |
-| Kubernetes runtime | Cluster configuration, workload isolation, storage and networking |
-| Model delivery | Model artifacts, access, caching, loading and version selection |
-| Inference serving | vLLM, SGLang, Triton, TensorRT-LLM and serving platforms |
-| Traffic and API | Endpoint exposure, routing, authentication, quotas and rate limits |
-| Observability | GPU, runtime, request, latency and token metrics |
-| Operations | Benchmarking, autoscaling, SLOs, resilience and FinOps |
+The tracks share platform concerns but have different infrastructure ownership and operational boundaries.
 
-## Planned layout
+## Repository structure
 
 ~~~text
 infrastructure-runtime/
 ├── capabilities/
-│   ├── gpu-compute/
-│   ├── kubernetes-runtime/
-│   ├── model-delivery/
-│   ├── inference-serving/
-│   ├── traffic-and-api/
-│   └── observability/
+│   ├── identity-and-access/
+│   ├── security-and-governance/
+│   ├── api-and-traffic-management/
+│   ├── observability-and-evaluation/
+│   ├── reliability/
+│   └── finops/
 ├── reference-architectures/
+│   ├── self-hosted/
+│   │   └── nvidia/
+│   └── api-based/
+│       └── amazon-bedrock/
 ├── labs/
 │   └── eks-vllm/
-├── operations/
 └── README.md
 ~~~
 
-## First lab: EKS + vLLM
-See [EKS + vLLM GPU inference](labs/eks-vllm/README.md).
+## Track A: Self-hosted inference
 
-The lab starts with a single-model inference deployment. It will evolve toward a production-oriented platform with repeatable provisioning, secure model delivery, measured performance, observability and operational guardrails.
+We own and operate:
+- GPU compute, drivers and Kubernetes scheduling
+- Model artifact delivery, caching and loading
+- Inference runtime and serving configuration
+- Runtime scaling, upgrades and rollback
+- GPU and model-serving observability
+- Capacity planning, SLOs and cost efficiency
 
-## Design boundaries
-- Model training and fine-tuning belong in [Model Customization](../../../model-customization/README.md).
-- RAG ingestion, retrieval and index lifecycle belong in [Model Customization](../../../model-customization/README.md).
-- Agent orchestration and application workflows belong in [AI Agents and Applications](../../../ai-agents-apps/README.md).
-- This folder owns the compute and runtime path that executes inference.
+Initial implementation: [EKS + vLLM](labs/eks-vllm/README.md).
+
+## Track B: API-based inference
+
+The provider operates model infrastructure and serving. We own:
+- Provider and model selection
+- Workload identity and API authorization
+- Network connectivity and request controls
+- Model access policies and guardrails
+- Rate limits, quotas and usage tracking
+- Latency, availability, quality and cost observability
+- Retry, timeout, circuit-breaker and fallback behaviour
+
+Initial reference: [Amazon Bedrock](reference-architectures/api-based/amazon-bedrock/README.md).
+
+## Shared capability boundaries
+
+Shared capabilities define common platform contracts and patterns. They should not imply identical implementations.
+
+For example, observability for self-hosted inference includes GPU, KV cache and runtime metrics. For managed APIs it focuses on request latency, provider errors, throttling, token usage and model-level quality.
+
+## Architecture selection
+
+Use the decision framework in [Model Infrastructure and Serving](../README.md) to compare control, compliance, workload shape, latency, quality, availability, operational effort and total cost.

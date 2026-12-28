@@ -1,10 +1,10 @@
-# API-based LLM/SLM Reference Architectures
+# Amazon Bedrock - Managed Inference Reference
 
 ## Objective
 
-Define architectures where applications consume provider-managed model APIs rather than operating GPU infrastructure and model-serving runtimes.
+Define a reference architecture where applications consume provider-managed foundation models through Amazon Bedrock APIs rather than operating GPU infrastructure and model-serving runtimes.
 
-## Initial reference: Amazon Bedrock
+## Reference architecture
 
 ~~~text
 Application / Agent

@@ -1,7 +1,8 @@
 # Choose a Kubernetes version currently supported by EKS in your region.
-kubernetes_version = "1.31"
+kubernetes_version = "1.33" # Change to a version currently supported by EKS in this region.
 
 aws_region         = "ap-south-1"
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"] # Replace with your public IP/32.
 name               = "ai-mlops-vllm"
 gpu_instance_type  = "g5.xlarge"
 gpu_min_size       = 0

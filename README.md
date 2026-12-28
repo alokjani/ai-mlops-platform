@@ -1,13 +1,13 @@
 # AI MLOps Platform
 
-An engineering repository for building and operating AI platforms across three areas.
+An engineering repository for designing, building and operating AI platforms.
 
 ## Pillars
 
 ### 1. Model Infrastructure and Serving
-GPU infrastructure, Kubernetes runtime, model delivery, inference serving, traffic management, observability and operations.
+Infrastructure and runtime capabilities for both self-hosted inference and managed model APIs.
 
-Start here: [Infrastructure Runtime](model-infra-and-serving/infrastructure-runtime/README.md)
+[Explore Model Infrastructure and Serving](model-infra-and-serving/README.md)
 
 ### 2. Model Customization
 Fine-tuning and retrieval-augmented generation (RAG). Covers adapting model behaviour and connecting models to external knowledge.
@@ -19,10 +19,19 @@ Single agents, multi-agent systems, agent runtimes, tool integration, evaluation
 
 [Explore AI Agents and Applications](ai-agents-apps/README.md)
 
+## Inference architecture models
+
+The platform supports two distinct inference models:
+
+1. **Self-hosted inference:** We operate model infrastructure and serving runtimes, initially using NVIDIA GPU infrastructure with Kubernetes and vLLM.
+2. **API-based inference:** We consume managed model APIs, initially using Amazon Bedrock as the reference provider.
+
+Shared platform capabilities such as identity, policy, observability, reliability, evaluation and FinOps should be reused where appropriate without hiding the operational differences between the two models.
+
 ## Architecture relationship
+
 - Infrastructure and serving execute models and expose inference APIs.
 - Model customization produces model adapters and retrieval indexes.
 - Agents and applications consume inference and customization capabilities.
 
-## Repository approach
-Each pillar contains reference architectures, implementation labs, engineering decisions and operational guidance. Labs start small and gain production capabilities through explicit stages.
+Each pillar contains reference architectures, implementation labs, engineering decisions and operational guidance.

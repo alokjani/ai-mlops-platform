@@ -1,7 +1,10 @@
 # EKS + vLLM GPU Inference Lab
 
 ## Objective
+
 Deploy an open-model inference endpoint on GPU-backed Amazon EKS using vLLM. Establish a repeatable baseline before adding production platform features.
+
+This lab includes Terraform for the EKS foundation and Kubernetes manifests for the vLLM workload.
 
 ## Target architecture
 
@@ -9,138 +12,196 @@ Deploy an open-model inference endpoint on GPU-backed Amazon EKS using vLLM. Est
 Developer / Client
        |
        v
-Inference API endpoint
-       |
-       v
-Kubernetes Service
+Internal Kubernetes Service
        |
        v
 vLLM deployment (GPU node)
        |
-       +---- Model artifacts (S3 or approved model source)
+       +---- Model artifacts (Hugging Face model hub for initial lab)
        |
-       +---- Prometheus metrics
-                    |
-                    v
-             Grafana dashboards
+       +---- vLLM metrics endpoint
 
-GPU node metrics <--- DCGM Exporter
+GPU node metrics <--- NVIDIA device plugin / DCGM Exporter (next stage)
 ~~~
 
-## Initial scope
-- GPU-enabled EKS worker capacity
-- NVIDIA driver and device-plugin readiness
-- vLLM serving one selected model
-- OpenAI-compatible chat/completions API
-- Kubernetes Service for internal access
-- GPU and vLLM metrics collection
-- Repeatable smoke test and baseline benchmark
+## Repository layout
+
+~~~text
+eks-vllm/
+├── terraform/
+│   ├── versions.tf
+│   ├── variables.tf
+│   ├── main.tf
+│   ├── outputs.tf
+│   └── terraform.tfvars.example
+├── kubernetes/
+│   ├── namespace.yaml
+│   ├── deployment.yaml
+│   ├── service.yaml
+│   └── kustomization.yaml
+└── README.md
+~~~
 
 ## Prerequisites
-- AWS account and permissions to use EKS, EC2 GPU instances, IAM and S3
-- EKS cluster with a compatible GPU node group
-- NVIDIA device plugin or GPU Operator configured and validated
-- kubectl and AWS CLI configured
-- A model artifact and permission to use it
-- A pinned vLLM container image compatible with the selected model and GPU/CUDA stack
 
-A standard CPU node group is not sufficient. Confirm Kubernetes advertises allocatable nvidia.com/gpu resources before deploying.
+- AWS account with permissions to create VPC, EKS, EC2, IAM and related resources.
+- AWS CLI, Terraform 1.6+, kubectl and Helm-compatible network access.
+- AWS credentials configured locally.
+- GPU instance quota and regional availability for the selected instance type.
+- A public IP address or trusted CIDR range for the EKS API allowlist.
 
-## Implementation sequence
+The default GPU instance is `g5.xlarge` in `ap-south-1`. Confirm availability and quota before applying. Change the instance type or region in `terraform.tfvars` if needed.
 
-### 1. Validate GPU capacity
+## Stage 1: Provision EKS and GPU capacity
+
+### 1. Configure inputs
 
 ~~~bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
+~~~
+
+Edit `terraform.tfvars`:
+- Set a Kubernetes version currently supported by EKS in your region.
+- Replace the example API CIDR with your public IP in `x.x.x.x/32` form.
+- Confirm the GPU instance type is available and your account has quota.
+- Adjust node counts if required.
+
+The EKS API endpoint is public but restricted to the trusted CIDRs you configure. Do not change the allowlist to `0.0.0.0/0`.
+
+### 2. Initialize and review
+
+~~~bash
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan -out=tfplan
+~~~
+
+Review the plan and estimated costs before proceeding. The configuration creates a VPC, NAT gateway, EKS control plane, two system nodes and a GPU managed node group.
+
+### 3. Apply
+
+~~~bash
+terraform apply tfplan
+~~~
+
+### 4. Configure kubectl
+
+~~~bash
+aws eks update-kubeconfig --region ap-south-1 --name ai-mlops-vllm
 kubectl get nodes -o wide
+kubectl get pods -n kube-system
+~~~
+
+Verify GPU capacity:
+
+~~~bash
 kubectl describe nodes | grep -A5 -B2 -i 'nvidia.com/gpu'
-kubectl get pods -A | grep -Ei 'nvidia|gpu'
+kubectl get pods -n kube-system | grep -i nvidia
 ~~~
 
 Acceptance:
-- At least one schedulable GPU node is Ready.
-- The node advertises the expected allocatable GPU resource.
-- NVIDIA device plugin or GPU Operator components are healthy.
+- EKS system nodes are Ready.
+- At least one GPU node is Ready when desired GPU capacity is greater than zero.
+- The GPU node advertises allocatable `nvidia.com/gpu`.
+- NVIDIA device plugin pods are healthy.
 
-### 2. Prepare model delivery
-Choose and document one model delivery path:
-- Download from an approved model repository using scoped credentials.
-- Stage an approved model artifact in S3 and grant workload identity access.
-- Mount a pre-populated model volume for the initial lab.
+If the GPU node group is configured with desired size zero, increase its desired size before testing the workload.
 
-Record model name, revision, artifact location, checksum, licence and access requirements. Do not bake credentials into images or Kubernetes manifests.
+## Stage 2: Deploy vLLM
 
-### 3. Deploy vLLM
-Create a Kubernetes Deployment that:
-- Uses a pinned vLLM image, not latest.
-- Requests and limits the required GPU resources.
-- Sets explicit model, context length and memory-related parameters.
-- Uses a readiness probe that reflects server readiness.
-- Uses non-root execution where supported.
-- Gets model access through workload identity or another approved secret mechanism.
-- Keeps credentials out of command-line arguments and logs where possible.
+From the lab directory:
 
-Select the image tag, model and GPU parameters together. Do not treat them as independent defaults.
+~~~bash
+kubectl apply -k kubernetes/
+kubectl get pods -n inference -w
+~~~
 
-### 4. Expose the API
-Start with an internal ClusterIP Service. Use port-forwarding for the first smoke test. Do not expose an unauthenticated inference endpoint publicly.
+The deployment uses:
+- vLLM OpenAI-compatible server.
+- Qwen2.5 3B Instruct as the initial example model.
+- One NVIDIA GPU.
+- An internal ClusterIP Service.
+- An ephemeral model cache for this lab.
 
-### 5. Verify inference
-After port-forwarding, check the model endpoint:
+The first startup downloads model weights and may take several minutes. The ephemeral cache is lost when the pod is replaced. A later stage will move model delivery to controlled object storage and persistent caching.
+
+### Verify the API
+
+In a separate terminal:
+
+~~~bash
+kubectl port-forward -n inference svc/vllm 8000:8000
+~~~
+
+Check the model endpoint:
 
 ~~~bash
 curl http://localhost:8000/v1/models
 ~~~
 
-Then issue a small chat completion request using the OpenAI-compatible API. Keep the model identifier aligned with the vLLM server configuration.
+Send a chat completion request:
+
+~~~bash
+curl http://localhost:8000/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen2.5-3b-instruct",
+    "messages": [
+      {"role": "user", "content": "Explain Kubernetes GPU scheduling in three bullet points."}
+    ],
+    "temperature": 0.2,
+    "max_tokens": 160
+  }'
+~~~
 
 Acceptance:
-- The model endpoint responds successfully.
-- A smoke test validates response structure.
-- GPU utilization confirms inference is running on the GPU.
-- Logs show no repeated model-load or CUDA errors.
+- The pod reaches Ready.
+- The models endpoint returns the configured served model.
+- A chat completion returns a valid response.
+- The pod requests one GPU and is scheduled on a GPU node.
 
-### 6. Add observability
-Collect at minimum:
-- GPU utilization, memory usage and temperature
-- vLLM request count, failures and queueing
-- Time to first token and inter-token latency
-- End-to-end request latency
-- Input and output token throughput
-- Pod restarts, scheduling failures and node pressure
+## Security notes
 
-Use DCGM Exporter for GPU metrics and the vLLM metrics endpoint for serving metrics. Connect them to the selected Prometheus/Grafana setup.
+- The Kubernetes Service is ClusterIP only. Do not expose it directly to the public internet.
+- The EKS API allowlist must contain only trusted operator IP ranges.
+- The initial lab does not configure inference API authentication. Keep access limited to the cluster and port-forwarding.
+- The initial model download uses a public model repository. Do not put access tokens in manifests or source control.
+- Review model licence and acceptable-use terms before using the model.
 
-### 7. Benchmark
-Record:
-- Model and model revision
-- GPU type and count
-- vLLM image tag and configuration
-- Prompt and output token distributions
-- Concurrency and request rate
-- Time to first token, inter-token latency and throughput
-- GPU memory use and cost per generated token, where measurable
+## Cost and cleanup
 
-Do not compare runs unless model, hardware, runtime version and workload are controlled.
+GPU instances, EKS control plane, NAT gateway and related resources incur charges. Do not leave the lab running when it is not in use.
 
-## Production hardening backlog
-- Model registry, artifact provenance and promotion workflow
-- S3 access through workload identity and least privilege
-- Authentication, authorization, quotas and rate limiting
-- Multi-tenant GPU scheduling and isolation
-- Autoscaling based on queue depth and workload signals
-- Pod disruption, node failure and zone failure behaviour
-- Load testing, capacity models and SLOs
-- Dashboards, alerts, runbooks and incident response
-- Cost attribution and cost per 1K tokens
-- Upgrade, rollback and model-version compatibility tests
+To remove the Kubernetes workload:
 
-## Out of scope for this first lab
-- Fine-tuning and adapter training
-- RAG ingestion and retrieval
-- Agent orchestration
-- Public internet exposure
-- Production multi-tenant guarantees
+~~~bash
+kubectl delete -k kubernetes/
+~~~
 
-## Related documentation
-- [Infrastructure Runtime](../../README.md)
-- [Model Infrastructure and Serving](../../../README.md)
+To destroy the AWS infrastructure:
+
+~~~bash
+cd terraform
+terraform destroy
+~~~
+
+Confirm the Terraform workspace and AWS account before destroying resources.
+
+## Known limitations
+
+This is a development lab, not a production-ready inference platform:
+- No persistent model cache or S3-based model artifact workflow yet.
+- No DCGM Exporter, Prometheus or Grafana dashboards yet.
+- No ingress, gateway, authentication, quotas or rate limits.
+- No autoscaling policy or multi-tenant isolation.
+- No load-test baseline, SLOs, alerting or disaster-recovery design.
+- No automated Terraform CI or policy checks.
+
+## Next stages
+
+1. Secure model delivery and artifact versioning.
+2. GPU and vLLM observability with DCGM Exporter, Prometheus and Grafana.
+3. Repeatable load testing and performance baselines.
+4. Authentication, quotas, autoscaling, resilience and FinOps.

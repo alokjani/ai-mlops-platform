@@ -1,56 +1,43 @@
 # Model Infrastructure and Serving
 
 ## Purpose
-
 This pillar covers the infrastructure and platform capabilities required to run models and expose inference services reliably at scale.
 
-It focuses on how models are deployed, served, secured, scaled, observed and operated.
-
 ## Scope
+- GPU compute, Kubernetes infrastructure and workload scheduling
+- Model storage, loading and data paths
+- Serving runtimes such as vLLM, SGLang, Triton and TensorRT-LLM
+- Serving platforms such as KServe and Ray Serve
+- Inference gateways, traffic management and API security
+- Autoscaling, benchmarking, observability, reliability and FinOps
 
-### Infrastructure
-- GPU compute and Kubernetes infrastructure
-- GPU scheduling, capacity management and workload isolation
-- Storage, model loading and data paths
-- Networking and inference traffic management
+## Repository structure
+Implementation work lives under one shared folder:
 
-### Serving runtimes
-- vLLM
-- SGLang
-- NVIDIA Triton Inference Server
-- TensorRT-LLM
-
-### Serving platforms
-- KServe
-- Ray Serve
-- Inference gateways and serving control planes
-
-### Operations
-- Autoscaling and capacity planning
-- Performance and concurrency benchmarking
-- Observability and reliability engineering
-- Security, multi-tenancy and FinOps
-
-## Key questions
-
-- How should GPU workloads be provisioned and scheduled?
-- Which serving runtime fits a model and workload?
-- How should inference endpoints be exposed and protected?
-- How do we manage latency, throughput, availability and cost?
-- How do we operate shared, multi-tenant inference infrastructure?
-
-## Planned structure
-
-```text
+~~~text
 model-infra-and-serving/
-├── infrastructure/
-├── serving-runtimes/
-├── serving-platform/
-├── operations/
+├── infrastructure-runtime/
+│   ├── capabilities/
+│   ├── reference-architectures/
+│   ├── labs/
+│   │   └── eks-vllm/
+│   ├── operations/
+│   └── README.md
 └── README.md
-```
+~~~
+
+The folder groups infrastructure and model runtime engineering into one implementation area. Subdirectories separate reusable capabilities, architecture guidance, hands-on labs and operational practices.
+
+## First reference implementation
+**EKS + vLLM GPU inference**
+
+1. Provision or identify a GPU-enabled EKS cluster.
+2. Deploy vLLM with a selected model and secure model storage.
+3. Expose an OpenAI-compatible inference API.
+4. Add GPU and vLLM metrics.
+5. Benchmark latency, throughput and concurrency.
+6. Add security, autoscaling, resilience and cost controls.
 
 ## Related pillars
-
 - [Model Customization](../model-customization/README.md)
 - [AI Agents and Applications](../ai-agents-apps/README.md)

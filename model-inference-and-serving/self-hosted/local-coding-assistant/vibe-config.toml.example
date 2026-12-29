@@ -2,9 +2,6 @@
 # Vibe uses LiteLLM as an OpenAI-compatible local provider.
 
 active_model = "local-coder"
-enable_telemetry = true
-enable_otel = false
-otel_redaction = "strict"
 
 [[providers]]
 name = "local-gateway"

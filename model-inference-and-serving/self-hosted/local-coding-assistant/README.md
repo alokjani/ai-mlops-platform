@@ -160,14 +160,15 @@ Set the gateway key in your shell before launching Vibe:
 export LITELLM_API_KEY="replace-with-the-same-key-from-.env"
 ```
 
-Start Vibe from the sample project using the lab's uv environment:
+Start Vibe from the lab root, targeting the sample application directory as the working directory:
 
 ```bash
+uv run vibe --help
 cd examples/tiny-python-app
 uv run --project ../.. vibe
 ```
 
-Run Vibe through `uv run` each time. This ensures it uses the locked project environment.
+The sample application lives at `examples/tiny-python-app/`. Vibe starts in that directory so it can inspect and edit the sample project's files. Run Vibe through `uv run` each time to use the lab's locked project environment.
 
 ## 4. Try a programming task
 
@@ -175,14 +176,15 @@ Ask Vibe:
 
 > Add a function that returns the most frequent word in a sentence. Ignore case and punctuation. Add tests for empty input, repeated words and ties. Run the test suite and explain the changes.
 
-Review the proposed edits and shell commands. Run the tests yourself:
+Review the proposed edits and shell commands. Run the sample project's tests from its directory:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install pytest
-python -m pytest
+cd examples/tiny-python-app
+uv sync --project ../..
+uv run --project ../.. pytest
 ```
+
+The sample project's `pyproject.toml` declares pytest as a development dependency. The root `uv.lock` manages the Vibe environment, while the sample app remains a small target project for the coding agent.
 
 ## Troubleshooting
 
@@ -195,6 +197,7 @@ python -m pytest
 | LiteLLM cannot reach Ollama | Keep `host.docker.internal` in the container config. Do not use `localhost` from inside the LiteLLM container. |
 | Vibe authentication error | Ensure `LITELLM_API_KEY` matches `LITELLM_MASTER_KEY`. |
 | Model not found | Confirm the custom Ollama model exists and LiteLLM references `qwen2.5-coder:1.5b-16k`. |
+| Sample directory missing | Confirm `examples/tiny-python-app/` exists in the lab checkout. Run `git pull` to get the restored sample files. |
 
 ## Security boundaries
 

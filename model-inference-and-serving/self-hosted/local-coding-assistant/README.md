@@ -223,11 +223,11 @@ Review the proposed edits and shell commands. Run the sample project's tests fro
 
 ```bash
 cd examples/tiny-python-app
-uv sync --project ../..
-uv run --project ../.. pytest
+uv sync
+uv run pytest
 ```
 
-The sample project's `pyproject.toml` declares pytest as a development dependency. The root `uv.lock` manages the Vibe environment, while the sample app remains a small target project for the coding agent.
+The sample project's `pyproject.toml` declares pytest as a development dependency and manages its own test environment. The lab root environment manages Vibe separately.
 
 ## Troubleshooting
 

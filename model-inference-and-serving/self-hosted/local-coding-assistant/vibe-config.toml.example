@@ -14,4 +14,4 @@ backend = "generic"
 name = "local-coder"
 provider = "local-gateway"
 alias = "local-coder"
-max_context_length = 4096
+max_context_length = 16384

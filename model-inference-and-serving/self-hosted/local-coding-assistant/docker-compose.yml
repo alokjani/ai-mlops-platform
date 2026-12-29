@@ -1,0 +1,54 @@
+services:
+  vllm:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:latest}
+    container_name: local-vllm
+    gpus: all
+    ipc: host
+    command:
+      - --model
+      - ${MODEL_ID:-Qwen/Qwen2.5-Coder-3B-Instruct}
+      - --served-model-name
+      - local-coder
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --max-model-len
+      - ${MAX_MODEL_LEN:-8192}
+      - --gpu-memory-utilization
+      - ${GPU_MEMORY_UTILIZATION:-0.90}
+    environment:
+      HF_HOME: /root/.cache/huggingface
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: local-litellm
+    depends_on:
+      - vllm
+    command:
+      - --config
+      - /app/config.yaml
+      - --port
+      - "4000"
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      LOCAL_MODEL_API_KEY: ${LOCAL_MODEL_API_KEY:-local-vllm}
+      LITELLM_OTEL_V2: ${LITELLM_OTEL_V2:-false}
+      OTEL_EXPORTER: ${OTEL_EXPORTER:-}
+      OTEL_ENDPOINT: ${OTEL_ENDPOINT:-}
+      OTEL_HEADERS: ${OTEL_HEADERS:-}
+      OTEL_SERVICE_NAME: local-litellm
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    ports:
+      - "127.0.0.1:4000:4000"
+    restart: unless-stopped
+
+volumes:
+  hf-cache:

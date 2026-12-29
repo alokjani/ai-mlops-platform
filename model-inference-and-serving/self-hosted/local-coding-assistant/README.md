@@ -2,7 +2,7 @@
 
 ## Objective
 
-Run a small local coding model on an Intel Mac, put LiteLLM in front of it, and use Mistral Vibe Code CLI as the programming assistant. Export Vibe's OpenTelemetry traces to an OTLP-compatible collector such as LiteLLM Lens.
+Run a small local coding model on an Intel Mac, put LiteLLM in front of it, and use Mistral Vibe Code CLI as the programming assistant.
 
 This is a CPU-only developer lab. It does not use vLLM, NVIDIA GPUs or external tracing services.
 
@@ -14,7 +14,7 @@ This is a CPU-only developer lab. It does not use vLLM, NVIDIA GPUs or external 
 - Docker Desktop or another Docker Compose implementation for LiteLLM
 - Internet access for initial model download and package installation
 
-Ollama's macOS documentation lists Intel x86 support as CPU-only. Expect generation to be slower than on Apple Silicon or a discrete GPU. Keep other memory-heavy applications closed while running the model.
+Ollama's macOS Intel support is CPU-only. Expect generation to be slower than on Apple Silicon or a discrete GPU. Keep other memory-heavy applications closed while running the model.
 
 ## Architecture
 
@@ -30,26 +30,25 @@ LiteLLM Proxy :4000 (Docker)
 Ollama :11434 (native macOS)
         |
         v
-Qwen2.5-Coder 1.5B (Q4)
-
+Qwen2.5-Coder 1.5B (16K context)
 ```
 
 ## Model choice
 
 Start with:
 
-- Ollama model: `qwen2.5-coder:1.5b`
-- Approximate model class: 1.5B parameters
-- Context target: 4,096 tokens
+- Ollama base model: `qwen2.5-coder:1.5b`
+- Local Ollama model created for this lab: `qwen2.5-coder:1.5b-16k`
+- Context window: 16,384 tokens
 - Runtime: Ollama on CPU
 
-The 3B variant is an optional experiment, not the default. A 7B model is not recommended as the starting point on a 16 GB Intel Mac because the model, context cache, macOS and developer tools compete for the same memory.
+Vibe requires at least 13,334 context tokens for this configuration. The previous 4,096-token setting is too small and prevents session startup.
 
-Mistral 5 Nano is not a practical local model for this machine.
+A 16K context uses more memory than Ollama's default. On a 16 GB Intel Mac, close memory-heavy applications and start with this 1.5B model. If the machine starts swapping heavily, stop the model and reduce concurrent workloads. The 3B variant is an optional experiment, not the default. A 7B model is not recommended.
 
-## 1. Install Ollama
+## 1. Install Ollama and prepare the model
 
-Install Ollama for macOS from the official download page:
+Install Ollama for macOS:
 
 https://ollama.com/download/mac
 
@@ -59,14 +58,27 @@ Launch Ollama, then verify:
 ollama --version
 ```
 
-Pull and start the model:
+Pull the base model:
 
 ```bash
 ollama pull qwen2.5-coder:1.5b
-ollama run qwen2.5-coder:1.5b
 ```
 
-At the Ollama prompt, ask it to write a small Python function. Exit with `/bye`.
+From this directory, create a model variant with a 16K context window:
+
+```bash
+ollama create qwen2.5-coder:1.5b-16k -f Modelfile
+```
+
+The `Modelfile` sets `num_ctx` to 16,384. This is important because increasing Vibe's configured context alone does not increase the context Ollama allocates.
+
+Test the model:
+
+```bash
+ollama run qwen2.5-coder:1.5b-16k
+```
+
+Ask it to write a small Python function. Exit with `/bye`.
 
 Verify the local API:
 
@@ -128,15 +140,10 @@ From the lab directory, initialize the project and add Vibe:
 ```bash
 uv init --bare
 uv add mistral-vibe
-```
-
-This creates or updates `pyproject.toml` and `uv.lock`. Commit both files so the environment can be recreated with the same resolved dependency versions.
-
-Create and synchronize the project environment:
-
-```bash
 uv sync
 ```
+
+Commit `pyproject.toml` and `uv.lock` so the environment can be recreated with the same resolved dependency versions.
 
 Copy the example Vibe configuration:
 
@@ -144,6 +151,8 @@ Copy the example Vibe configuration:
 mkdir -p ~/.vibe
 cp vibe-config.toml.example ~/.vibe/config.toml
 ```
+
+The example config sets Vibe's `max_context_length` to 16,384. Keep this aligned with the Ollama model's `num_ctx` setting.
 
 Set the gateway key in your shell before launching Vibe:
 
@@ -159,6 +168,7 @@ uv run --project ../.. vibe
 ```
 
 Run Vibe through `uv run` each time. This ensures it uses the locked project environment.
+
 ## 4. Try a programming task
 
 Ask Vibe:
@@ -178,19 +188,19 @@ python -m pytest
 
 | Symptom | Check |
 |---|---|
-| Slow generation | CPU-only inference is expected on Intel. Use the 1.5B model and a short context. |
+| Vibe says context is too small | Confirm `max_context_length = 16384` in `~/.vibe/config.toml`. |
+| Ollama model has too little context | Recreate the model using the included `Modelfile` and verify you are running `qwen2.5-coder:1.5b-16k`. |
+| Slow generation or memory pressure | CPU-only inference and 16K context use resources. Close memory-heavy apps and avoid running other large workloads. |
 | Ollama API unavailable | Confirm the Ollama app is running and `curl http://localhost:11434/api/tags` works. |
 | LiteLLM cannot reach Ollama | Keep `host.docker.internal` in the container config. Do not use `localhost` from inside the LiteLLM container. |
 | Vibe authentication error | Ensure `LITELLM_API_KEY` matches `LITELLM_MASTER_KEY`. |
-| Model not found | Pull the model with Ollama and confirm the alias in LiteLLM and Vibe is `local-coder`. |
-| No trace in Lens | Confirm the OTLP ingest URL, protocol, authentication and collector reachability. Restart Vibe after config changes. |
+| Model not found | Confirm the custom Ollama model exists and LiteLLM references `qwen2.5-coder:1.5b-16k`. |
 
 ## Security boundaries
 
 - Keep Ollama and LiteLLM bound to localhost.
 - Use a development-only LiteLLM key.
 - Do not expose either service to the internet.
-- Keep telemetry redaction set to strict.
 - Treat prompts, completions and tool results as sensitive data.
 - Review Vibe's proposed commands and file edits before approval.
 
@@ -199,7 +209,6 @@ python -m pytest
 - CPU-only local inference on commodity developer hardware.
 - A stable OpenAI-compatible gateway in front of a local runtime.
 - A coding agent using a local model.
-- A clear separation between local inference and observability export.
 
 ## Out of scope
 

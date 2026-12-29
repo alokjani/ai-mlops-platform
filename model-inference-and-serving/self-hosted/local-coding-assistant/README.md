@@ -30,7 +30,7 @@ LiteLLM Proxy :4000 (Docker)
 Ollama :11434 (native macOS)
         |
         v
-Qwen2.5-Coder 1.5B (16K context)
+Qwen2.5-Coder 1.5B (32K context)
 ```
 
 ## Model choice
@@ -38,13 +38,13 @@ Qwen2.5-Coder 1.5B (16K context)
 Start with:
 
 - Ollama base model: `qwen2.5-coder:1.5b`
-- Local Ollama model created for this lab: `qwen2.5-coder:1.5b-16k`
-- Context window: 16,384 tokens
+- Local Ollama model created for this lab: `qwen2.5-coder:1.5b-32k`
+- Context window: 32,768 tokens
 - Runtime: Ollama on CPU
 
-Vibe requires at least 13,334 context tokens for this configuration. The previous 4,096-token setting is too small and prevents session startup.
+The Vibe model preset declares `max_context_length = 32768` and `auto_compact_threshold = 20000`. Keep these values aligned with the Ollama model's `num_ctx` setting. The larger context gives Vibe enough room for its system prompt, tool definitions and compaction prompt.
 
-A 16K context uses more memory than Ollama's default. On a 16 GB Intel Mac, close memory-heavy applications and start with this 1.5B model. If the machine starts swapping heavily, stop the model and reduce concurrent workloads. The 3B variant is an optional experiment, not the default. A 7B model is not recommended.
+A 32K context uses more memory than Ollama's default. On a 16 GB Intel Mac, close memory-heavy applications and start with this 1.5B model. If the machine starts swapping heavily, stop the model and reduce concurrent workloads. The 3B variant is an optional experiment, not the default. A 7B model is not recommended.
 
 ## 1. Install Ollama and prepare the model
 
@@ -64,10 +64,10 @@ Pull the base model:
 ollama pull qwen2.5-coder:1.5b
 ```
 
-From this directory, create a model variant with a 16K context window:
+From this directory, create a model variant with a 32K context window:
 
 ```bash
-ollama create qwen2.5-coder:1.5b-16k -f Modelfile
+ollama create qwen2.5-coder:1.5b-32k -f Modelfile
 ```
 
 The `Modelfile` sets `num_ctx` to 16,384. This is important because increasing Vibe's configured context alone does not increase the context Ollama allocates.
@@ -75,7 +75,7 @@ The `Modelfile` sets `num_ctx` to 16,384. This is important because increasing V
 Test the model:
 
 ```bash
-ollama run qwen2.5-coder:1.5b-16k
+ollama run qwen2.5-coder:1.5b-32k
 ```
 
 Ask it to write a small Python function. Exit with `/bye`.
@@ -134,7 +134,7 @@ Run these two tests independently. They help identify whether a delay comes from
 This bypasses LiteLLM and Vibe:
 
 ```bash
-time ollama run qwen2.5-coder:1.5b-16k "Print Hello World in Python. Return only the code."
+time ollama run qwen2.5-coder:1.5b-32k "Print Hello World in Python. Return only the code."
 ```
 
 Expected response:
@@ -233,13 +233,13 @@ The sample project's `pyproject.toml` declares pytest as a development dependenc
 
 | Symptom | Check |
 |---|---|
-| Vibe says context is too small | Confirm `max_context_length = 16384` in `~/.vibe/config.toml`. |
-| Ollama model has too little context | Recreate the model using the included `Modelfile` and verify you are running `qwen2.5-coder:1.5b-16k`. |
-| Slow generation or memory pressure | CPU-only inference and 16K context use resources. Close memory-heavy apps and avoid running other large workloads. |
+| Vibe says context is too small | Confirm `max_context_length = 32768` and `auto_compact_threshold = 20000` in `~/.vibe/config.toml`. Check that the active Ollama model also has a 32K context. |
+| Ollama model has too little context | Recreate the model using the included `Modelfile` and verify you are running `qwen2.5-coder:1.5b-32k`. |
+| Slow generation or memory pressure | CPU-only inference and 32K context use resources. Close memory-heavy apps and avoid running other large workloads. |
 | Ollama API unavailable | Confirm the Ollama app is running and `curl http://localhost:11434/api/tags` works. |
 | LiteLLM cannot reach Ollama | Keep `host.docker.internal` in the container config. Do not use `localhost` from inside the LiteLLM container. |
 | Vibe authentication error | Ensure `LITELLM_API_KEY` matches `LITELLM_MASTER_KEY`. |
-| Model not found | Confirm the custom Ollama model exists and LiteLLM references `qwen2.5-coder:1.5b-16k`. |
+| Model not found | Confirm the custom Ollama model exists and LiteLLM references `qwen2.5-coder:1.5b-32k`. |
 | Sample directory missing | Confirm `examples/tiny-python-app/` exists in the lab checkout. Run `git pull` to get the restored sample files. |
 
 ## Security boundaries

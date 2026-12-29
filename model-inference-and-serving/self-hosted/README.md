@@ -4,9 +4,17 @@
 
 Define architectures where the platform team operates the model runtime and the infrastructure required to serve it.
 
-## Initial implementation: NVIDIA on EKS
+## Implementations
 
-The first implementation combines NVIDIA GPU infrastructure, Amazon EKS and vLLM.
+### Local development
+
+[Open the Local Coding Assistant Lab](local-coding-assistant/README.md).
+
+This lab runs a local model with vLLM, exposes it through LiteLLM, connects Mistral Vibe Code CLI for programming tasks, and exports OpenTelemetry traces to LiteLLM Lens.
+
+### Kubernetes deployment
+
+The first infrastructure implementation combines NVIDIA GPU infrastructure, Amazon EKS and vLLM.
 
 [Open the NVIDIA EKS + vLLM implementation](nvidia-eks-vllm/README.md).
 

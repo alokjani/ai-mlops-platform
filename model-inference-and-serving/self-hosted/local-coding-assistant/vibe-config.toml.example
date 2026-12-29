@@ -1,10 +1,9 @@
-# Copy to ~/.vibe/config.toml.
-# Vibe's user-level configuration controls whether session traces are exported.
+# Copy this file to ~/.vibe/config.toml.
+# Vibe uses LiteLLM as an OpenAI-compatible local provider.
 
 active_model = "local-coder"
 enable_telemetry = true
-enable_otel = true
-otel_endpoint = "http://localhost:4318"
+enable_otel = false
 otel_redaction = "strict"
 
 [[providers]]
@@ -18,4 +17,4 @@ backend = "generic"
 name = "local-coder"
 provider = "local-gateway"
 alias = "local-coder"
-max_context_length = 8192
+max_context_length = 4096

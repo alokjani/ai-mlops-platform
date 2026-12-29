@@ -2,15 +2,19 @@
 
 ## Objective
 
-Build a local programming workflow using an open-weight model, vLLM, LiteLLM and Mistral Vibe Code CLI. Add OpenTelemetry traces to LiteLLM Lens so model requests and coding-agent activity can be inspected.
+Run a small local coding model on an Intel Mac, put LiteLLM in front of it, and use Mistral Vibe Code CLI as the programming assistant. Export Vibe's OpenTelemetry traces to an OTLP-compatible collector such as LiteLLM Lens.
 
-The lab separates three concerns:
+This is a CPU-only developer lab. It does not use vLLM or require an NVIDIA GPU.
 
-- **Inference:** vLLM serves the model on the developer workstation.
-- **Gateway:** LiteLLM exposes a stable OpenAI-compatible endpoint to coding tools.
-- **Developer workflow and observability:** Vibe edits a small Python project; OpenTelemetry exports agent traces to LiteLLM Lens.
+## Target hardware
 
-No hosted model API is required for inference. Lens is an optional observability destination and can run separately or be accessed through a connected LiteLLM deployment.
+- Intel MacBook Pro (2018 generation)
+- 16 GB system memory
+- macOS with a supported Ollama release
+- Docker Desktop or another Docker Compose implementation for LiteLLM
+- Internet access for initial model download and package installation
+
+Ollama's macOS documentation lists Intel x86 support as CPU-only. Expect generation to be slower than on Apple Silicon or a discrete GPU. Keep other memory-heavy applications closed while running the model.
 
 ## Architecture
 
@@ -19,88 +23,83 @@ Mistral Vibe Code CLI
         |
         | OpenAI-compatible API
         v
-LiteLLM Proxy :4000
+LiteLLM Proxy :4000 (Docker)
         |
-        | OpenAI-compatible API
+        | Ollama API
         v
-vLLM :8000
+Ollama :11434 (native macOS)
         |
         v
-Local open-weight model
+Qwen2.5-Coder 1.5B (Q4)
 
-Vibe agent/model/tool spans -----------------> LiteLLM Lens
-LiteLLM request spans (optional OTEL) -------> OTLP endpoint
+Vibe session traces -- OTLP/HTTP --> LiteLLM Lens / OTLP collector
 ```
 
-## Components
+## Model choice
 
-| Component | Responsibility |
-|---|---|
-| vLLM | Local GPU inference and OpenAI-compatible model API |
-| LiteLLM Proxy | Stable model alias, gateway boundary and request-level telemetry |
-| Mistral Vibe CLI | Coding agent that reads and edits a local project |
-| LiteLLM Lens | Trace exploration and investigation of coding sessions |
+Start with:
 
-## Model profiles
+- Ollama model: `qwen2.5-coder:1.5b`
+- Approximate model class: 1.5B parameters
+- Context target: 4,096 tokens
+- Runtime: Ollama on CPU
 
-The default profile is intentionally small:
+The 3B variant is an optional experiment, not the default. A 7B model is not recommended as the starting point on a 16 GB Intel Mac because the model, context cache, macOS and developer tools compete for the same memory.
 
-- Model: `Qwen/Qwen2.5-Coder-3B-Instruct`
-- Served alias: `local-coder`
-- Context length: 8,192 tokens
+Mistral 5 Nano is not a practical local model for this machine.
 
-To try the model in the referenced setup, set:
+## 1. Install Ollama
+
+Install Ollama for macOS from the official download page:
+
+https://ollama.com/download/mac
+
+Launch Ollama, then verify:
 
 ```bash
-MODEL_ID=mistralai/NemoChonk-Nano-95B-A7B-Preview
-MAX_MODEL_LEN=32768
+ollama --version
 ```
 
-**Hardware warning:** Mistral 5 Nano is a 95B-total-parameter MoE model with 6.7B active parameters. Its published open-weight checkpoint is approximately 58 GiB before runtime overhead and KV cache. It is not a laptop-sized model. Confirm the checkpoint, vLLM version, GPU memory, CUDA compatibility and model license before using this profile. A single GPU with enough memory or a supported multi-GPU setup is required.
+Pull and start the model:
 
-The default small model is for validating the workflow, not a claim that it matches Nano's coding quality.
+```bash
+ollama pull qwen2.5-coder:1.5b
+ollama run qwen2.5-coder:1.5b
+```
 
-## Prerequisites
+At the Ollama prompt, ask it to write a small Python function. Exit with `/bye`.
 
-- Linux workstation with an NVIDIA GPU, a compatible NVIDIA driver and Docker Engine.
-- Docker Compose v2.
-- Enough GPU memory for the selected model.
-- Python 3.11+ for the sample project.
-- `uv` and Mistral Vibe CLI.
-- A LiteLLM Lens endpoint and a dedicated tracing key if you want trace visualization.
+Verify the local API:
 
-This lab targets NVIDIA/CUDA. It does not provision cloud infrastructure.
+```bash
+curl http://localhost:11434/api/tags
+```
 
-## Quick start
+## 2. Start LiteLLM
 
-### 1. Configure the model and gateway
+From this directory:
 
 ```bash
 cp .env.example .env
 ```
 
-The defaults use the small Qwen coder model. Change `MODEL_ID` only after checking hardware and model support.
-
-Edit `.env` and set a local development gateway key. Do not commit `.env`.
-
-### 2. Start inference and the gateway
+Change `LITELLM_MASTER_KEY` in `.env` to a development-only secret, then start the proxy:
 
 ```bash
 docker compose up -d
-docker compose ps
-docker compose logs -f vllm
+docker compose logs -f litellm
 ```
 
-The first startup downloads model weights. The vLLM API is bound to localhost on port 8000. LiteLLM is bound to localhost on port 4000.
+LiteLLM runs in Docker and reaches the native Ollama service through `host.docker.internal`.
 
-### 3. Verify the model endpoint
+Verify the gateway:
 
 ```bash
 curl http://localhost:4000/v1/models \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY"
 ```
 
-Send a test completion:
+Send a test request:
 
 ```bash
 curl http://localhost:4000/v1/chat/completions \
@@ -109,84 +108,115 @@ curl http://localhost:4000/v1/chat/completions \
   -d '{
     "model": "local-coder",
     "messages": [
-      {"role": "user", "content": "Write a Python function to check whether a string is a palindrome. Include type hints."}
+      {"role": "user", "content": "Write a Python function that checks whether a string is a palindrome. Include type hints and two tests."}
     ],
     "temperature": 0.1
   }'
 ```
 
-### 4. Configure Mistral Vibe
+## 3. Install Mistral Vibe
 
-Install Vibe using the official installation instructions. Copy `vibe-config.toml.example` into `~/.vibe/config.toml` and adjust the Lens endpoint if required.
+Install Vibe using the official instructions:
 
-Set the gateway key in your shell before starting Vibe:
+https://docs.mistral.ai/vibe/code/cli/
+
+For example, with `uv` installed:
 
 ```bash
-export LITELLM_API_KEY="$LITELLM_MASTER_KEY"
+uv tool install --python 3.14 mistral-vibe
+vibe --version
 ```
 
-The example config points Vibe to LiteLLM at `http://localhost:4000/v1` and selects the `local-coder` model alias.
+Copy the example configuration:
 
-Vibe's OpenTelemetry settings belong in the user config. The example enables trace export and uses strict redaction. Configure a Lens tracing endpoint and tracing key using the standard OTLP environment variables for your Lens deployment. Keep the tracing key separate from the model/gateway key.
+```bash
+mkdir -p ~/.vibe
+cp vibe-config.toml.example ~/.vibe/config.toml
+```
 
-### 5. Run a programming task
+The config points Vibe to LiteLLM's OpenAI-compatible endpoint and uses the `local-coder` alias. It does not require a Mistral API key for local inference.
+
+Set the gateway key in your shell before launching Vibe:
+
+```bash
+export LITELLM_API_KEY="replace-with-the-same-key-from-.env"
+```
+
+Start Vibe inside the sample project:
 
 ```bash
 cd examples/tiny-python-app
-uv run pytest
 vibe
 ```
 
-Try this task in Vibe:
+## 4. Try a programming task
+
+Ask Vibe:
 
 > Add a function that returns the most frequent word in a sentence. Ignore case and punctuation. Add tests for empty input, repeated words and ties. Run the test suite and explain the changes.
 
-Review the diff and test results before accepting edits.
+Review the proposed edits and shell commands. Run the tests yourself:
 
-### 6. Inspect traces in Lens
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install pytest
+python -m pytest
+```
 
-Open Lens and inspect the new Vibe session. Look for the agent turn, model calls and tool calls. LiteLLM request spans can be exported separately when its OTEL callback is configured.
+## 5. OpenTelemetry and Lens
 
-Vibe traces can include prompts, model responses and tool arguments/results. Keep `otel_redaction = "strict"` for the lab unless you intentionally want to capture more content. Do not send secrets, credentials or sensitive source code to a telemetry backend.
+Vibe can export a trace for each turn, including agent, model-call and tool-call spans. Trace attributes can contain prompts, model answers, tool arguments and tool results.
 
-## Configuration files
+Enable tracing in `~/.vibe/config.toml`:
 
-- `docker-compose.yml`: vLLM and LiteLLM services.
-- `litellm-config.yaml`: model alias and gateway configuration.
-- `.env.example`: local model and gateway settings.
-- `vibe-config.toml.example`: Vibe provider and tracing configuration.
+```toml
+enable_telemetry = true
+enable_otel = true
+otel_endpoint = "https://YOUR-OTLP-COLLECTOR"
+otel_redaction = "strict"
+```
+
+Vibe appends `/v1/traces` to `otel_endpoint`. Configure authentication for your collector with standard `OTEL_EXPORTER_OTLP_*` environment variables. Restart Vibe after changing tracing settings.
+
+Use the OTLP/HTTP endpoint and authentication details provided by your LiteLLM Lens deployment. Do not assume the Lens UI URL is also its ingest endpoint.
+
+LiteLLM can separately export its own request telemetry. Configure its OTEL callback only after confirming the collector's supported protocol and endpoint. This lab keeps the Vibe trace path explicit so the first test does not depend on multiple telemetry integrations.
+
+Keep strict redaction enabled. Never export secrets, access tokens or sensitive source code to a telemetry backend unless the destination is approved for that data.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
-| vLLM exits during startup | GPU visibility, free VRAM, model compatibility, CUDA/runtime version and model access |
-| LiteLLM cannot reach vLLM | Use the Compose service name `vllm`, not localhost, inside the container |
-| Vibe returns authentication errors | Confirm `LITELLM_API_KEY` matches `LITELLM_MASTER_KEY` |
-| Vibe reports model not found | Confirm the Vibe alias and LiteLLM `model_name` are both `local-coder` |
-| No Lens trace appears | Check the OTLP endpoint, tracing key, network reachability and Vibe's redaction/export logs |
+| Slow generation | CPU-only inference is expected on Intel. Use the 1.5B model and a short context. |
+| Ollama API unavailable | Confirm the Ollama app is running and `curl http://localhost:11434/api/tags` works. |
+| LiteLLM cannot reach Ollama | Keep `host.docker.internal` in the container config. Do not use `localhost` from inside the LiteLLM container. |
+| Vibe authentication error | Ensure `LITELLM_API_KEY` matches `LITELLM_MASTER_KEY`. |
+| Model not found | Pull the model with Ollama and confirm the alias in LiteLLM and Vibe is `local-coder`. |
+| No trace in Lens | Confirm the OTLP ingest URL, protocol, authentication and collector reachability. Restart Vibe after config changes. |
 
 ## Security boundaries
 
-- Keep inference and gateway ports bound to localhost.
-- Use a development-only gateway key.
-- Do not expose vLLM or LiteLLM directly to the internet.
-- Keep model credentials and Lens tracing credentials separate.
-- Treat prompts, completions and tool outputs as potentially sensitive telemetry.
-- Vibe's tool permissions still matter. Review proposed shell commands and file edits.
+- Keep Ollama and LiteLLM bound to localhost.
+- Use a development-only LiteLLM key.
+- Do not expose either service to the internet.
+- Keep telemetry redaction set to strict.
+- Treat prompts, completions and tool results as sensitive data.
+- Review Vibe's proposed commands and file edits before approval.
 
 ## What this lab demonstrates
 
-- Running a local model behind an OpenAI-compatible API.
-- Decoupling coding tools from the inference runtime with a gateway.
-- Switching model weights without changing the coding client alias.
-- Capturing coding-agent and model-call traces.
-- Reviewing model output and tests before accepting code changes.
+- CPU-only local inference on commodity developer hardware.
+- A stable OpenAI-compatible gateway in front of a local runtime.
+- A coding agent using a local model.
+- OpenTelemetry traces for agent, model and tool activity.
+- A clear separation between local inference and observability export.
 
 ## Out of scope
 
-- Production multi-user authentication and authorization.
-- GPU autoscaling or multi-node inference.
-- Model quality benchmarking and evaluation gates.
-- Long-term model cache and artifact management.
-- Production secrets management, policy enforcement and audit retention.
+- Production inference serving.
+- GPU acceleration and vLLM.
+- Multi-user authentication and authorization.
+- Model quality benchmarking.
+- Production telemetry retention and governance.

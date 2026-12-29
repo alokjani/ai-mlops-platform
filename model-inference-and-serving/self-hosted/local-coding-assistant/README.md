@@ -125,7 +125,50 @@ curl http://localhost:4000/v1/chat/completions \
   }'
 ```
 
-## 3. Install Mistral Vibe with uv
+## 3. Test inference before starting Vibe
+
+Run these two tests independently. They help identify whether a delay comes from the model runtime, the LiteLLM gateway or Vibe's agent workflow.
+
+### Test the Qwen model directly through Ollama
+
+This bypasses LiteLLM and Vibe:
+
+```bash
+time ollama run qwen2.5-coder:1.5b-16k "Print Hello World in Python. Return only the code."
+```
+
+Expected response:
+
+```python
+print("Hello World")
+```
+
+Record the elapsed time reported by the `time` command. The first request can take longer if Ollama needs to load the model into memory.
+
+### Test directly through LiteLLM
+
+Make sure the LiteLLM proxy is running and `LITELLM_API_KEY` is set in the current shell to the same value as `LITELLM_MASTER_KEY` in `.env`:
+
+```bash
+export LITELLM_API_KEY="replace-with-the-same-key-from-.env"
+```
+
+Then send a small request through the OpenAI-compatible endpoint:
+
+```bash
+time curl -s http://localhost:4000/v1/chat/completions \\
+  -H "Authorization: Bearer $LITELLM_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "local-coder",
+    "messages": [{"role": "user", "content": "Print Hello World in Python. Return only code."}],
+    "max_tokens": 100
+  }'
+```
+
+Compare the elapsed time with the direct Ollama test. If both are fast but Vibe is slow, investigate Vibe's system prompt, tool definitions, enabled integrations and agent tool-calling behavior before changing the model or gateway.
+
+## 4. Install Mistral Vibe with uv
 
 Keep Vibe and its Python dependencies isolated in this lab's project environment. Do not install it globally with `uv tool install`.
 
@@ -170,7 +213,7 @@ uv run --project ../.. vibe
 
 The sample application lives at `examples/tiny-python-app/`. Vibe starts in that directory so it can inspect and edit the sample project's files. Run Vibe through `uv run` each time to use the lab's locked project environment.
 
-## 4. Try a programming task
+## 5. Try a programming task
 
 Ask Vibe:
 

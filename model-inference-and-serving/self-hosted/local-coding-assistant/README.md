@@ -113,27 +113,37 @@ curl http://localhost:4000/v1/chat/completions \
   }'
 ```
 
-## 3. Install Mistral Vibe
+## 3. Install Mistral Vibe with uv
 
-Install Vibe using the official instructions:
+Keep Vibe and its Python dependencies isolated in this lab's project environment. Do not install it globally with `uv tool install`.
 
-https://docs.mistral.ai/vibe/code/cli/
-
-For example, with `uv` installed:
+Install uv if it is not already available:
 
 ```bash
-uv tool install --python 3.14 mistral-vibe
-vibe --version
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Copy the example configuration:
+From the lab directory, initialize the project and add Vibe:
+
+```bash
+uv init --bare
+uv add mistral-vibe
+```
+
+This creates or updates `pyproject.toml` and `uv.lock`. Commit both files so the environment can be recreated with the same resolved dependency versions.
+
+Create and synchronize the project environment:
+
+```bash
+uv sync
+```
+
+Copy the example Vibe configuration:
 
 ```bash
 mkdir -p ~/.vibe
 cp vibe-config.toml.example ~/.vibe/config.toml
 ```
-
-The config points Vibe to LiteLLM's OpenAI-compatible endpoint and uses the `local-coder` alias. It does not require a Mistral API key for local inference.
 
 Set the gateway key in your shell before launching Vibe:
 
@@ -141,13 +151,14 @@ Set the gateway key in your shell before launching Vibe:
 export LITELLM_API_KEY="replace-with-the-same-key-from-.env"
 ```
 
-Start Vibe inside the sample project:
+Start Vibe from the sample project using the lab's uv environment:
 
 ```bash
 cd examples/tiny-python-app
-vibe
+uv run --project ../.. vibe
 ```
 
+Run Vibe through `uv run` each time. This ensures it uses the locked project environment.
 ## 4. Try a programming task
 
 Ask Vibe:

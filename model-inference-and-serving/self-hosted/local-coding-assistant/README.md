@@ -70,7 +70,7 @@ From this directory, create a model variant with a 32K context window:
 ollama create qwen2.5-coder:1.5b-32k -f Modelfile
 ```
 
-The `Modelfile` sets `num_ctx` to 16,384. This is important because increasing Vibe's configured context alone does not increase the context Ollama allocates.
+The `Modelfile` sets `num_ctx` to 32,768. This is important because increasing Vibe's configured context alone does not increase the context Ollama allocates.
 
 Test the model:
 
@@ -156,9 +156,9 @@ export LITELLM_API_KEY="replace-with-the-same-key-from-.env"
 Then send a small request through the OpenAI-compatible endpoint:
 
 ```bash
-time curl -s http://localhost:4000/v1/chat/completions \\
-  -H "Authorization: Bearer $LITELLM_API_KEY" \\
-  -H "Content-Type: application/json" \\
+time curl -s http://localhost:4000/v1/chat/completions \
+  -H "Authorization: Bearer $LITELLM_API_KEY" \
+  -H "Content-Type: application/json" \
   -d '{
     "model": "local-coder",
     "messages": [{"role": "user", "content": "Print Hello World in Python. Return only code."}],
@@ -195,7 +195,7 @@ mkdir -p ~/.vibe
 cp vibe-config.toml.example ~/.vibe/config.toml
 ```
 
-The example config sets Vibe's `max_context_length` to 16,384. Keep this aligned with the Ollama model's `num_ctx` setting.
+The example config sets Vibe's `max_context_length` to 32,768 and `auto_compact_threshold` to 20,000. Keep this aligned with the Ollama model's `num_ctx` setting.
 
 Set the gateway key in your shell before launching Vibe:
 

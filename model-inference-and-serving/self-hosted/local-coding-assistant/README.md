@@ -4,7 +4,7 @@
 
 Run a small local coding model on an Intel Mac, put LiteLLM in front of it, and use Mistral Vibe Code CLI as the programming assistant. Export Vibe's OpenTelemetry traces to an OTLP-compatible collector such as LiteLLM Lens.
 
-This is a CPU-only developer lab. It does not use vLLM or require an NVIDIA GPU.
+This is a CPU-only developer lab. It does not use vLLM, NVIDIA GPUs or external tracing services.
 
 ## Target hardware
 
@@ -32,7 +32,6 @@ Ollama :11434 (native macOS)
         v
 Qwen2.5-Coder 1.5B (Q4)
 
-Vibe session traces -- OTLP/HTTP --> LiteLLM Lens / OTLP collector
 ```
 
 ## Model choice
@@ -164,27 +163,6 @@ python -m pip install pytest
 python -m pytest
 ```
 
-## 5. OpenTelemetry and Lens
-
-Vibe can export a trace for each turn, including agent, model-call and tool-call spans. Trace attributes can contain prompts, model answers, tool arguments and tool results.
-
-Enable tracing in `~/.vibe/config.toml`:
-
-```toml
-enable_telemetry = true
-enable_otel = true
-otel_endpoint = "https://YOUR-OTLP-COLLECTOR"
-otel_redaction = "strict"
-```
-
-Vibe appends `/v1/traces` to `otel_endpoint`. Configure authentication for your collector with standard `OTEL_EXPORTER_OTLP_*` environment variables. Restart Vibe after changing tracing settings.
-
-Use the OTLP/HTTP endpoint and authentication details provided by your LiteLLM Lens deployment. Do not assume the Lens UI URL is also its ingest endpoint.
-
-LiteLLM can separately export its own request telemetry. Configure its OTEL callback only after confirming the collector's supported protocol and endpoint. This lab keeps the Vibe trace path explicit so the first test does not depend on multiple telemetry integrations.
-
-Keep strict redaction enabled. Never export secrets, access tokens or sensitive source code to a telemetry backend unless the destination is approved for that data.
-
 ## Troubleshooting
 
 | Symptom | Check |
@@ -210,7 +188,6 @@ Keep strict redaction enabled. Never export secrets, access tokens or sensitive 
 - CPU-only local inference on commodity developer hardware.
 - A stable OpenAI-compatible gateway in front of a local runtime.
 - A coding agent using a local model.
-- OpenTelemetry traces for agent, model and tool activity.
 - A clear separation between local inference and observability export.
 
 ## Out of scope
@@ -219,4 +196,3 @@ Keep strict redaction enabled. Never export secrets, access tokens or sensitive 
 - GPU acceleration and vLLM.
 - Multi-user authentication and authorization.
 - Model quality benchmarking.
-- Production telemetry retention and governance.
